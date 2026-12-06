@@ -1,10 +1,17 @@
 services:
   tailscale:
-    image: tailscale/tailscale:stable
-    pull_policy: always
+    image: tailscale/tailscale:latest
+    pull_policy: missing
     container_name: tailscale
     restart: unless-stopped
     network_mode: host
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "tailscale", "status"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY}
       - TS_STATE_DIR=/var/lib/tailscale

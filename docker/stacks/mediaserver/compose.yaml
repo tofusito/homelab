@@ -9,33 +9,32 @@ services:
       - /dev/net/tun:/dev/net/tun
     environment:
       - LOG_LEVEL=debug
-      - VPN_SERVICE_PROVIDER=protonvpn
-      - VPN_PORT_FORWARDING=on
-      - PORT_FORWARD_ONLY=on
+      - VPN_SERVICE_PROVIDER=nordvpn
+      - VPN_TYPE=wireguard
+      - VPN_PORT_FORWARDING=off
       - SERVER_COUNTRIES=Spain
-      - OPENVPN_USER=$OPENVPN_USER
-      - OPENVPN_PASSWORD=$OPENVPN_PASSWORD
-      - PROTOCOL=udp
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Madrid
-      - VPN_PORT_FORWARDING_UP_COMMAND=python3 /gluetun/forward_port_torrent.py {{PORTS}}
     volumes:
       - ${DOCKER_DATA_DIR}/gluetun:/gluetun
+      - ${DOCKER_DATA_DIR}/gluetun-nordvpn/wireguard_private_key:/run/secrets/wireguard_private_key:ro
     ports:
-      - 7878:7878 # radarr
+      - 127.0.0.1:7878:7878 # radarr
       - 8888:8888 # qbittorrent
-      - 8989:8989 # sonarr
-      - 9696:9696 # prowlarr
+      - 127.0.0.1:8989:8989 # sonarr
+      - 127.0.0.1:9696:9696 # prowlarr
       - 6881:6881
       - 6881:6881/udp
     restart: unless-stopped
+    mem_limit: 512m
     networks:
       - mediaserver
+      - proxy
 
   qbittorrent:
     image: lscr.io/linuxserver/qbittorrent:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: qbittorrent
     environment:
       - PUID=1000
@@ -47,6 +46,7 @@ services:
       - ${DOCKER_DATA_DIR}/qbittorrent/config:/config
       - ${DATA_DIR}:/data
     restart: unless-stopped
+    mem_limit: 2g
     depends_on:
       - gluetun
     network_mode: "service:gluetun"
@@ -58,7 +58,7 @@ services:
 
   jellyfin:
     image: lscr.io/linuxserver/jellyfin:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: jellyfin
     network_mode: host
     devices:
@@ -71,10 +71,17 @@ services:
       - ${DOCKER_DATA_DIR}/jellyfin:/config
       - ${DATA_DIR}:/data
     restart: unless-stopped
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8096/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   sonarr:
     image: lscr.io/linuxserver/sonarr:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: sonarr
     environment:
       - PUID=1000
@@ -85,10 +92,17 @@ services:
       - ${DATA_DIR}:/data
     network_mode: "service:gluetun"
     restart: unless-stopped
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8989/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   radarr:
     image: lscr.io/linuxserver/radarr:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: radarr
     environment:
       - PUID=1000
@@ -97,12 +111,21 @@ services:
     volumes:
       - ${DOCKER_DATA_DIR}/radarr:/config
       - ${DATA_DIR}:/data
+      # Temporary DNS override for Radarr metadata while published IPs fail.
+      - ${DOCKER_DATA_DIR}/radarr/hosts:/etc/hosts:ro
     restart: unless-stopped
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:7878/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     network_mode: "service:gluetun"
 
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: prowlarr
     network_mode: "service:gluetun"
     environment:
@@ -112,26 +135,40 @@ services:
     volumes:
       - ${DOCKER_DATA_DIR}/prowlarr/data:/config
     restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:9696/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   jellyseerr:
     image: ghcr.io/seerr-team/seerr:latest
     init: true
-    pull_policy: always
+    pull_policy: missing
     container_name: jellyseerr
     environment:
       - LOG_LEVEL=debug
       - TZ=Europe/Madrid
     volumes:
       - ${DOCKER_DATA_DIR}/jellyseerr:/app/config
-    ports:
-      - 5055:5055
+
     networks:
       - mediaserver
+      - proxy
     restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:5055/api/v1/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
-    pull_policy: always
+    pull_policy: missing
     container_name: bazarr
     environment:
       - PUID=1000
@@ -140,11 +177,18 @@ services:
     volumes:
       - ${DOCKER_DATA_DIR}/bazarr/data:/config
       - ${DATA_DIR}:/data
-    ports:
-      - 6767:6767
+
     networks:
       - mediaserver
+      - proxy
     restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 6767 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
   unpackerr:
     image: golift/unpackerr:latest
@@ -160,22 +204,22 @@ services:
       - UN_RADARR_0_URL=http://gluetun:7878
       - UN_RADARR_0_API_KEY=${RADARR_API_KEY}
     restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "pidof unpackerr >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     networks:
       - mediaserver
     depends_on:
       - gluetun
 
-  cloudflare:
-    container_name: cloudflare-media
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel run
-    networks:
-      - mediaserver
-    environment:
-      - TUNNEL_TOKEN=$TUNNEL_TOKEN
-
 networks:
   mediaserver:
     driver: bridge
     name: mediaserver
+  proxy:
+    external: true
+    name: proxy

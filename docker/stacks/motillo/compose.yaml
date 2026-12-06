@@ -1,0 +1,85 @@
+name: motillo
+services:
+  motillo:
+    build:
+      context: ${DOCKER_DATA_DIR}/motillo/app
+    image: motillo:latest
+    container_name: motillo
+    restart: unless-stopped
+    init: true
+    networks:
+      - default
+      - proxy
+    env_file: ${DOCKER_DATA_DIR}/motillo/.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3060'
+      DATA_DIR: /data
+      MEROSS_CONNECTOR_URL: http://meross-connector:3070
+      APP_ORIGIN: ${APP_ORIGIN}
+      TZ: Europe/Madrid
+      DAILY_ENERGY_RESET: 'true'
+      MEROSS_DEVICE_ID: ${MEROSS_DEVICE_ID}
+    volumes:
+      - ${DOCKER_DATA_DIR}/motillo/data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16M,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:3060/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '3'
+
+  meross-connector:
+    build:
+      context: ${DOCKER_DATA_DIR}/motillo/app
+      dockerfile: connector/Dockerfile
+    image: motillo-meross:latest
+    container_name: motillo-meross
+    restart: unless-stopped
+    init: true
+    env_file: ${DOCKER_DATA_DIR}/motillo/connector.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: '3070'
+      MEROSS_HOST: ${MEROSS_HOST}
+      MEROSS_STATE_PATH: /data/cloud-session.json
+      TZ: Europe/Madrid
+    volumes:
+      - ${DOCKER_DATA_DIR}/motillo/meross.env:/run/secrets/meross.env:ro
+      - ${DOCKER_DATA_DIR}/motillo/meross-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=8M,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '3'
+
+networks:
+  proxy:
+    external: true
+    name: proxy

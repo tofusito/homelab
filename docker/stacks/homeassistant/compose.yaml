@@ -2,8 +2,15 @@ services:
   homeassistant:
     container_name: homeassistant
     image: ghcr.io/home-assistant/home-assistant:stable
-    pull_policy: always
+    pull_policy: missing
     restart: unless-stopped
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8123/manifest.json || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
     network_mode: host
     environment:
       - TZ=Europe/Madrid
@@ -13,39 +20,17 @@ services:
       - /run/dbus:/run/dbus:ro
     privileged: true
 
-  speech-to-phrase:
-    container_name: speech-to-phrase
-    image: rhasspy/wyoming-speech-to-phrase
-    restart: unless-stopped
-    network_mode: host
-    environment:
-      - TZ=Europe/Madrid
-    volumes:
-      - ${DOCKER_DATA_DIR}/homeassistant/complements/speech-to-phrase/models:/models
-      - ${DOCKER_DATA_DIR}/homeassistant/complements/speech-to-phrase/train:/train
-    command: >
-      --uri tcp://0.0.0.0:10300
-      --models-dir /models
-      --train-dir /train
-      --hass-websocket-uri ws://localhost:8123/api/websocket
-      --hass-token $HASS_TOKEN
-      --retrain-on-start
-
-  wyoming-piper:
-    container_name: wyoming-piper
-    image: rhasspy/wyoming-piper
-    restart: unless-stopped
-    network_mode: host
-    environment:
-      - TZ=Europe/Madrid
-    volumes:
-      - ${DOCKER_DATA_DIR}/homeassistant/complements/wyoming-piper/data:/data
-    command: --voice es_ES-sharvard-medium
-
   mosquitto:
     container_name: mosquitto
     image: eclipse-mosquitto
     restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1883 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
     network_mode: host
     volumes:
       - ${DOCKER_DATA_DIR}/homeassistant/complements/mosquitto/config:/mosquitto/config
@@ -56,6 +41,13 @@ services:
     container_name: zigbee2mqtt
     image: koenkk/zigbee2mqtt:latest
     restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     network_mode: host
     volumes:
       - ${DOCKER_DATA_DIR}/homeassistant/complements/zigbee2mqtt/data:/app/data
@@ -72,13 +64,13 @@ services:
     image: ghcr.io/home-assistant-libs/python-matter-server:stable
     restart: unless-stopped
     network_mode: host
-    privileged: true
-    command: --storage-path /data --paa-root-cert-dir /data/credentials --primary-interface wlp1s0
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    command: --storage-path /data --paa-root-cert-dir /data/credentials --primary-interface ${LAN_INTERFACE}
     volumes:
       - ${DOCKER_DATA_DIR}/homeassistant/complements/matter-server/data:/data
       - /run/dbus:/run/dbus:ro
-    labels:
-      - autoheal=true
     healthcheck:
       test: ["CMD-SHELL", "python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(5); s.connect(('127.0.0.1',5580)); s.close(); sys.exit(0)\" || exit 1"]
       interval: 60s
@@ -88,13 +80,15 @@ services:
 
   matter-bridge:
     container_name: matter-bridge
-    image: ghcr.io/t0bst4r/home-assistant-matter-hub:latest
+    image: ghcr.io/riddix/home-assistant-matter-hub:latest
     restart: unless-stopped
     network_mode: host
     environment:
       - HAMH_HOME_ASSISTANT_URL=http://localhost:8123
       - HAMH_HOME_ASSISTANT_ACCESS_TOKEN=$LLT
-      - LOG_LEVEL=info
+      - HAMH_LOG_LEVEL=info
+      - HAMH_HTTP_PORT=8482
+      - HAMH_MDNS_NETWORK_INTERFACE=${LAN_INTERFACE}
     volumes:
       - ${DOCKER_DATA_DIR}/homeassistant/complements/matter-bridge/data:/data
 
@@ -102,6 +96,13 @@ services:
     container_name: ring-mqtt
     image: tsightler/ring-mqtt
     restart: unless-stopped
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pidof node >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     network_mode: host
     volumes:
       - ${DOCKER_DATA_DIR}/homeassistant/complements/ring-mqtt/data:/data
@@ -117,6 +118,13 @@ services:
     container_name: scrypted
     image: ghcr.io/koush/scrypted:latest
     restart: unless-stopped
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsSk -o /dev/null https://127.0.0.1:10443/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
     network_mode: host
     environment:
       - SCRYPTED_WEBHOOK_UPDATE_AUTHORIZATION=$SCRYPTED_TOKEN
@@ -126,22 +134,25 @@ services:
     volumes:
       - ${DOCKER_DATA_DIR}/scrypted/config:/server/volume
 
-  autoheal:
-    container_name: autoheal
-    image: willfarrell/autoheal:latest
+  haier-control:
+    image: haier-control:deployed
+    container_name: haier-control
     restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - "${HOST_IP}:8787:8787"
     environment:
-      - AUTOHEAL_CONTAINER_LABEL=autoheal
-      - AUTOHEAL_INTERVAL=60
-      - AUTOHEAL_START_PERIOD=300
+      HAIER_DRIVER: haier-cloud
+      HAIER_LOG_LEVEL: INFO
+      HAIER_HON_EMAIL: ${HON_MAIL}
+      HAIER_HON_PASSWORD: ${HON_PASS}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-
-  cloudflare:
-    container_name: cloudflare-hass
-    network_mode: host
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel run
-    environment:
-      - TUNNEL_TOKEN=$TUNNEL_TOKEN
+      - ${DOCKER_DATA_DIR}/haier-control/data:/data
+      - ${DOCKER_DATA_DIR}/haier-control/secrets/master_key:/run/secrets/haier_control_master_key:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
