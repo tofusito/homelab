@@ -1,0 +1,63 @@
+# Obsidian web app + Local REST API/MCP proxy + CouchDB for Self-hosted LiveSync.
+services:
+  obsidian:
+    image: lscr.io/linuxserver/obsidian:latest
+    container_name: obsidian
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Europe/Madrid
+      CUSTOM_USER: ${OBSIDIAN_USER}
+      PASSWORD: ${OBSIDIAN_PASSWORD}
+      TITLE: Obsidian
+    volumes:
+      - ${DOCKER_DATA_DIR}/obsidian/config:/config
+      - ${DATA_DIR}/Vault:/vault
+      # Obsidian settings kept outside the vault, so other devices keep their own
+      - ${DOCKER_DATA_DIR}/obsidian/vault-config:/vault/.obsidian
+    ports:
+      # HTTPS web UI (self-signed). LAN and Tailscale subnet route only.
+      - "${HOST_IP}:3010:3001"
+    shm_size: 1gb
+    mem_limit: 2g
+    networks: [default, proxy]
+  obsidian-api:
+    image: caddy:2-alpine
+    container_name: obsidian-api
+    restart: unless-stopped
+    # Shares obsidian's network: reaches the plugin on 127.0.0.1; only the tunnel (proxy network) reaches :8090
+    network_mode: "service:obsidian"
+    depends_on: [obsidian]
+    environment:
+      LRA_API_KEY: ${LRA_API_KEY}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+  obsidian-couchdb:
+    image: couchdb:3
+    container_name: obsidian-couchdb
+    restart: unless-stopped
+    # Self-hosted LiveSync backend. No host port: reached by the Obsidian bridges (default network) and the tunnel (proxy).
+    environment:
+      COUCHDB_USER: ${COUCHDB_USER}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+    volumes:
+      - ${DOCKER_DATA_DIR}/obsidian-couchdb/data:/opt/couchdb/data
+      - ${DOCKER_DATA_DIR}/obsidian-couchdb/etc:/opt/couchdb/etc/local.d
+      - ./couchdb.ini:/opt/couchdb/etc/local.ini
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 4 -u \"$${COUCHDB_USER}:$${COUCHDB_PASSWORD}\" http://127.0.0.1:5984/_up | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1g
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    external: true

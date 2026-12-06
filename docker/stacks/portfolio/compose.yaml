@@ -3,23 +3,22 @@ services:
     image: portfolio:20260426
     container_name: portfolio
     environment:
-      SITE_URL: ${SITE_URL:-https://me.tofusito.org}
-    ports:
-      - "3033:80"
+      SITE_URL: ${SITE_URL}
     restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - portfolio
-
-  cloudflare:
-    container_name: cloudflare-portfolio
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel run
-    networks:
-      - portfolio
-    environment:
-      - TUNNEL_TOKEN=$TUNNEL_TOKEN
+      - proxy
 
 networks:
   portfolio:
     driver: bridge
+  proxy:
+    external: true
+    name: proxy

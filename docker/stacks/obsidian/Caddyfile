@@ -1,0 +1,12 @@
+{
+	admin off
+	auto_https off
+}
+:8090 {
+	# Only reachable from the Cloudflare tunnel (proxy network); Access validates the user first.
+	reverse_proxy 127.0.0.1:27123 {
+		header_up Authorization "Bearer {env.LRA_API_KEY}"
+		header_up -Cf-Access-Jwt-Assertion
+		header_up -Cookie
+	}
+}

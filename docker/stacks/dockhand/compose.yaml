@@ -3,29 +3,21 @@ services:
     image: fnsys/dockhand:latest
     container_name: dockhand
     restart: unless-stopped
+    mem_limit: 1g
     ports:
-      - 3001:3000
+      - 127.0.0.1:3001:3000
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/tofu/docker/dockerhand/data:/app/data
-      - /home/tofu:/home/tofu
+      - ${DOCKER_DATA_DIR}/dockerhand/data:/app/data
+      - ${HOST_HOME}:${HOST_HOME}
     networks:
       - dockhand
-
-  cloudflare-main:
-    labels:
-      - com.centurylinklabs.watchtower.enable=true
-    container_name: cloudflare-main
-    image: cloudflare/cloudflared:latest
-    pull_policy: always
-    restart: unless-stopped
-    command: tunnel run
-    networks:
-      - dockhand
-    environment:
-      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+      - proxy
 
 networks:
   dockhand:
     driver: bridge
     name: dockhand
+  proxy:
+    external: true
+    name: proxy

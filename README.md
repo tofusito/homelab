@@ -1,247 +1,93 @@
-# 🏠 Tofu's Homelab - Docker Infrastructure
+# Homelab: Docker stacks for a single home server
 
-A self-hosted homelab powered by Docker and managed through [Dockhand](https://github.com/FnSys/dockhand), featuring media services, home automation, workflow automation, and networking infrastructure.
+> **ES:** Referencia de mi homelab actual: domótica, media, notas con Obsidian y agentes de IA en un solo servidor con Docker, publicados con un túnel de Cloudflare.
 
-> **Public reference note**: This repository documents my personal setup and is shared as a practical reference, not as a plug-and-play distribution. Before reusing anything, replace every `.env` value, review exposed services, adjust domains/IPs/paths, and make your own security decisions for your network.
+Docker Compose stacks for one home server, managed with [Dockhand](https://github.com/Finsys/dockhand): home automation, media, an Obsidian notes server with an MCP API, an AI agent workspace and a few small apps. Public web access goes through a single Cloudflare Tunnel.
 
-## 📋 Overview
+This is a working reference, not a plug-and-play distribution. Before you reuse a stack, fill in its `.env` from `.env.example`, review what it exposes, and adapt paths, IPs and domains to your network.
 
-This homelab provides a complete self-hosted environment with:
-- **Media Server Stack**: Automated media acquisition and streaming (Jellyfin, *Arr suite)
-- **Home Automation**: Home Assistant ecosystem with Zigbee, Matter, MQTT, and voice
-- **Workflow Automation**: N8N with MCP proxy integration
-- **Networking**: Tailscale, WireGuard, DNS ad-blocking, reverse proxy, Cloudflare tunnels
-- **Finance**: Actual Budget with custom REST API sidecar
-- **Development**: Self-hosted Git (Forgejo), personal portfolio
-- **AI Agents**: Hermes Telegram bot, OpenClaw coding assistant
-- **Security**: Non-root containers, VPN-secured torrenting, network isolation
+## Architecture
 
-## 🏗️ Architecture
-
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│    Dockhand      │    │   Networking    │    │   Media Server  │
-│   (dockhand)    │    │  (vpn/tailscale)│    │   (mediaserver) │
-├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-│ • Dockhand UI   │    │ • WireGuard     │    │ • Gluetun VPN   │
-│ • Cloudflare    │    │ • Tailscale     │    │ • qBittorrent   │
-│                 │    │ • Cloudflare-DDNS│   │ • Jellyfin      │
-│                 │    │ • Pi-hole       │    │ • *Arr suite    │
-│                 │    │ • Nginx Proxy   │    │ • Jellyseerr    │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│ Home Automation │    │  N8N Automation │    │  Actual Budget  │
-│ (homeassistant) │    │      (n8n)      │    │ (actualbudget)  │
-├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-│ • Home Assistant│    │ • N8N           │    │ • Actual Server │
-│ • Mosquitto     │    │ • MCP Proxy     │    │ • API Sidecar   │
-│ • Zigbee2MQTT   │    │ • Cloudflare    │    │ • Cloudflare    │
-│ • Matter Server │    │                 │    │                 │
-│ • Wyoming Voice │    │                 │    │                 │
-│ • Scrypted      │    │                 │    │                 │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│      Kakei      │    │    Forgejo      │    │   Portfolio     │
-│     (kakei)     │    │   (forgejo)     │    │  (portfolio)    │
-├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-│ • Kakei App     │    │ • Forgejo Git   │    │ • Portfolio App │
-│ • PostgreSQL    │    │ • Cloudflare    │    │ • Cloudflare    │
-│ • Cloudflare    │    │                 │    │                 │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-
-┌─────────────────┐    ┌─────────────────┐
-│    Hermes       │    │    OpenClaw     │
-│   (hermes)      │    │   (openclaw)    │
-├─────────────────┤    ├─────────────────┤
-│ • Hermes Agent  │    │ • Gateway       │
-│ • Docker Proxy  │    │ • CLI           │
-│                 │    │ • Docker Proxy  │
-└─────────────────┘    └─────────────────┘
+```mermaid
+flowchart LR
+  U[Browser / phone / MCP client] --> CF[Cloudflare Tunnel + Access]
+  R[Remote device] --> TS[Tailscale subnet router]
+  CF --> HA[Home Assistant]
+  CF --> OBS[Obsidian web + MCP API]
+  CF --> SYNC[CouchDB for LiveSync]
+  CF --> MEDIA[Jellyseerr · Bazarr · *arr UIs]
+  CF --> OB[OpenBot portal]
+  TS --> LAN[Home LAN]
+  subgraph VPN[Gluetun VPN namespace]
+    QB[qBittorrent]
+    ARR[Sonarr · Radarr · Prowlarr]
+  end
+  QB --> NET((VPN provider))
+  HA --> Z[Zigbee2MQTT · Matter · MQTT · Scrypted]
+  OBS <--> SYNC
+  OB --> V[(Notes vault)]
+  OBS --> V
+  PH[Pi-hole] -. DNS .-> LAN
 ```
 
-## 📦 Stack Details
+## Design decisions
 
-### Dockhand (`dockhand`)
-**Purpose**: Stack management UI and main Cloudflare tunnel
+- **One tunnel, no inbound web ports.** The `network` stack runs a single `cloudflared` container on a shared `proxy` Docker network. Other stacks join `proxy`, and the tunnel reaches them by container name.
+- **Torrent traffic stays behind the VPN.** qBittorrent, Sonarr, Radarr and Prowlarr use `network_mode: "service:gluetun"`, so their traffic leaves only through the WireGuard tunnel to the VPN provider.
+- **The Obsidian API key never leaves the server.** The Local REST API plugin listens only inside the Obsidian container. A Caddy sidecar shares that network namespace and adds the key to each request, so clients authenticate with Cloudflare Access instead.
+- **Hardened small services.** Several services run with `read_only: true`, `cap_drop: [ALL]` and `no-new-privileges`, and most containers have memory limits. OpenBot also uses a custom seccomp profile.
+- **Unprivileged users where the image allows it.** LinuxServer.io images run as `PUID`/`PGID` 1000, and the portal runs as `user: "1000:1000"`. Home Assistant still runs privileged for Bluetooth and USB, and Dockhand mounts the Docker socket because it manages the stacks.
+- **Remote admin access over a private network.** Tailscale works as a subnet router and exit node.
+- **Secrets stay out of Git.** Each stack has a `.env.example` with placeholders; the real `.env` and secret files are gitignored or live outside the repo.
 
-| Service | Description |
-|---------|-------------|
-| Dockhand | Docker stack management interface |
-| Cloudflare | Main tunnel for external access |
+## Stacks
 
-### Media Server (`mediaserver`)
-**Purpose**: Automated media acquisition, management, and streaming
+| Stack | What it runs |
+|---|---|
+| `network` | `cloudflared` and the shared `proxy` network |
+| `dockhand` | Dockhand UI to manage the stacks |
+| `homeassistant` | Home Assistant, Mosquitto, Zigbee2MQTT, Matter Server, Matter Hub, Ring-MQTT, Scrypted |
+| `mediaserver` | Gluetun, qBittorrent, Sonarr, Radarr, Prowlarr, Jellyfin, Jellyseerr, Bazarr, Unpackerr |
+| `obsidian` | Obsidian web ([linuxserver/obsidian](https://docs.linuxserver.io/images/docker-obsidian/)), a Caddy proxy for the Local REST API/MCP, and CouchDB for Self-hosted LiveSync |
+| `openbot` | [OpenBot](https://github.com/nightly-labs/openbot) AI agents with the notes vault mounted, and an nginx portal for static pages |
+| `tailscale` | Mesh VPN, subnet router and exit node |
+| `pihole` | Network-wide DNS ad blocking |
+| `firecrawl` | Self-hosted web scraping API, bound to localhost |
+| `portfolio` | Static personal site |
 
-| Service | Description |
-|---------|-------------|
-| Gluetun | VPN client for secure torrenting |
-| qBittorrent | BitTorrent client (routed via Gluetun) |
-| Jellyfin | Open source media server |
-| Sonarr | TV show management |
-| Radarr | Movie management |
-| Prowlarr | Indexer management |
-| Jellyseerr | Media request management |
-| Bazarr | Subtitle management |
-| Unpackerr | Automated media extraction |
-| Cloudflare | Media tunnel |
+The repo also keeps the stacks for a few personal apps.
 
-### Home Automation (`homeassistant`)
-**Purpose**: Smart home hub and IoT management
+## Layout
 
-| Service | Description |
-|---------|-------------|
-| Home Assistant | Core home automation platform |
-| Mosquitto | MQTT broker |
-| Zigbee2MQTT | Zigbee to MQTT bridge |
-| Matter Server | Matter protocol support |
-| Matter Bridge | Home Assistant Matter Hub |
-| Ring-MQTT | Ring integration via MQTT |
-| Speech-to-Phrase | Wyoming voice recognition |
-| Wyoming Piper | Text-to-speech (Spanish) |
-| Scrypted | Video security platform |
-| Autoheal | Automatic container restart on failure |
-| Cloudflare | HA tunnel for external access |
-
-### N8N Automation (`n8n`)
-**Purpose**: Workflow automation and integrations
-
-| Service | Description |
-|---------|-------------|
-| N8N | Workflow automation platform |
-| MCP Proxy | Model Context Protocol proxy for HA |
-| Cloudflare | Tunnel for external access |
-
-### Actual Budget (`actualbudget`)
-**Purpose**: Personal finance tracking with API access
-
-| Service | Description |
-|---------|-------------|
-| Actual Server | Self-hosted budget application |
-| API Sidecar | Custom REST API for Shortcuts/automation |
-| Cloudflare | Tunnel for external access |
-
-### Kakei (`kakei`)
-**Purpose**: Personal finance tracking (Japanese-style kakeibo)
-
-| Service | Description |
-|---------|-------------|
-| Kakei | Finance tracking web app |
-| PostgreSQL | Database backend |
-| Cloudflare | Tunnel for external access |
-
-### Forgejo (`forgejo`)
-**Purpose**: Self-hosted Git service
-
-| Service | Description |
-|---------|-------------|
-| Forgejo | Lightweight self-hosted Git platform |
-| Cloudflare | Tunnel for external access |
-
-### Portfolio (`portfolio`)
-**Purpose**: Personal portfolio website
-
-| Service | Description |
-|---------|-------------|
-| Portfolio | Static site (custom Docker image) |
-| Cloudflare | Tunnel for external access |
-
-### Hermes (`hermes`)
-**Purpose**: AI agent accessible via Telegram
-
-| Service | Description |
-|---------|-------------|
-| Hermes | AI agent with Docker and HA integration |
-| Docker Proxy | Read-only Docker socket proxy |
-
-### OpenClaw (`openclaw`)
-**Purpose**: AI-powered coding assistant
-
-| Service | Description |
-|---------|-------------|
-| Gateway | OpenClaw backend service |
-| CLI | Interactive terminal client |
-| Docker Proxy | Read-only Docker socket proxy |
-
-### VPN Services (`vpn`)
-**Purpose**: Remote access and dynamic DNS
-
-| Service | Description |
-|---------|-------------|
-| WireGuard | VPN server for remote access |
-| Cloudflare-DDNS | Dynamic DNS updates |
-
-### Tailscale (`tailscale`)
-**Purpose**: Mesh VPN and subnet router
-
-| Service | Description |
-|---------|-------------|
-| Tailscale | Mesh VPN with subnet routing (192.168.31.0/24) |
-
-### Pi-hole (`pihole`)
-**Purpose**: Network-wide DNS ad-blocking
-
-| Service | Description |
-|---------|-------------|
-| Pi-hole | DNS sinkhole for ad-blocking |
-
-### Nginx Proxy Manager (`nginx`)
-**Purpose**: Reverse proxy and SSL management
-
-| Service | Description |
-|---------|-------------|
-| Nginx Proxy Manager | Reverse proxy with SSL |
-
-## 🚀 Deployment
-
-### Prerequisites
-- Docker and Docker Compose installed
-- Domain name configured with Cloudflare
-- VPN provider credentials (for Gluetun)
-
-### Directory Structure
-
-```
+```text
 homelab/
 ├── docker/
-│   ├── images/              # Custom Docker images
-│   │   └── gluetun/         # Custom Gluetun build
-│   └── stacks/
-│       ├── actualbudget/    # Actual Budget + API sidecar
-│       ├── dockhand/        # Stack management + main tunnel
-│       ├── forgejo/         # Self-hosted Git
-│       ├── hermes/          # Telegram AI agent
-│       ├── homeassistant/   # Home Automation suite
-│       ├── kakei/           # Personal finance app
-│       ├── mediaserver/     # Jellyfin, Arr suite, VPN
-│       ├── n8n/             # Workflow automation
-│       ├── nginx/           # Nginx Proxy Manager
-│       ├── openclaw/        # AI coding assistant
-│       ├── pihole/          # DNS ad-blocking
-│       ├── portfolio/       # Personal portfolio
-│       ├── tailscale/       # Mesh VPN
-│       └── vpn/             # WireGuard + DDNS
-├── README.md
-└── .gitignore
+│   ├── images/gluetun/      # Gluetun with a port-forwarding helper for qBittorrent
+│   └── stacks/<stack>/
+│       ├── compose.yaml     # Docker Compose definition
+│       └── .env.example     # Variables with placeholders (copy to .env)
+└── .github/workflows/       # yamllint on every pull request
 ```
 
-### Stack File Convention
-- `compose.yaml` — Docker Compose configuration
-- `.env.example` — Environment variables template (no secrets)
-- `.env` — Actual environment variables (gitignored)
+## Usage
 
-## 🔒 Security
+Create the shared network once, then start the tunnel and any other stack:
 
-- **Non-root containers**: Services run with PUID/PGID 1000
-- **VPN-secured torrenting**: All *Arr and torrent traffic routed through Gluetun
-- **Network isolation**: Docker bridge networks with inter-stack communication where needed
-- **Cloudflare tunnels**: Secure external access without exposing ports
-- **Secrets management**: `.env` files gitignored, `.env.example` with placeholders committed
-- **Docker socket proxies**: Hermes and OpenClaw access Docker via read-only socket proxies
-- **Health monitoring**: Health checks on critical services (Pi-hole, WireGuard, qBittorrent, N8N, Actual Budget, Forgejo)
+```bash
+cd docker/stacks/network && cp .env.example .env && docker compose up -d
+cd ../obsidian && cp .env.example .env    # fill in real values
+docker compose up -d
+```
 
----
+Common variables:
 
-**Last Updated**: April 2026
-**Maintainer**: Tofu
+| Variable | Meaning | Example |
+|---|---|---|
+| `DOCKER_DATA_DIR` | Root for container config and state | `/srv/docker` |
+| `DATA_DIR` | Media, downloads, notes and other bulk data | `/srv/data` |
+| `HOST_IP` | Server LAN IP (Pi-hole, LAN-only ports) | `192.168.1.10` |
+| `LAN_SUBNET` | Subnet that Tailscale advertises | `192.168.1.0/24` |
+| `LAN_INTERFACE` | Network interface for Matter | `eth0` |
+| `TUNNEL_TOKEN` | Cloudflare Tunnel token | — |
+
+Prerequisites: Docker with Compose v2, a domain on Cloudflare, and VPN provider credentials for Gluetun.
