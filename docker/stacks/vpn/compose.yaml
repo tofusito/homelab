@@ -11,19 +11,19 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       - CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN
-      - DOMAINS=vpn.tofusito.org,jelly.tofusito.org
+      - DOMAINS=${DDNS_DOMAINS}
       - PROXIED=false
       - IP6_PROVIDER=none
 
   wireguard:
     environment:
-      - WG_HOST=vpn.tofusito.org
+      - WG_HOST=${WG_HOST}
       - PASSWORD_HASH=$WG_PASSWORD
     image: ghcr.io/wg-easy/wg-easy:latest
     pull_policy: always
     container_name: wireguard
     volumes:
-      - /home/tofu/docker/wireguard:/etc/wireguard
+      - ${DOCKER_DATA_DIR}/wireguard:/etc/wireguard
       - /lib/modules:/lib/modules:ro
     ports:
       - "51820:51820/udp"

@@ -47,13 +47,13 @@ services:
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-}
       - DOCKER_HOST=tcp://hermes-docker-proxy:2375
-      - HA_URL=${HA_URL:-http://192.168.31.106:8123}
+      - HA_URL=${HA_URL}
       - HA_TOKEN=${HA_TOKEN:-}
     volumes:
       - ${HERMES_DATA_DIR}:/opt/data
       - ${HERMES_VAULT_DIR}:/workspace/vault:rw
-      - /mnt/evo/MediaServer:/workspace/media/MediaServer:rw
-      - /mnt/evo/Downloads:/workspace/media/Downloads:rw
+      - ${DATA_DIR}/MediaServer:/workspace/media/MediaServer:rw
+      - ${DATA_DIR}/Downloads:/workspace/media/Downloads:rw
     depends_on:
       - hermes-docker-proxy
     networks:

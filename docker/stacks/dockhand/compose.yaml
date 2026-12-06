@@ -7,8 +7,8 @@ services:
       - 3001:3000
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/tofu/docker/dockerhand/data:/app/data
-      - /home/tofu:/home/tofu
+      - ${DOCKER_DATA_DIR}/dockerhand/data:/app/data
+      - ${HOST_HOME}:${HOST_HOME}
     networks:
       - dockhand
 

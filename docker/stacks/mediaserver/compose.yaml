@@ -21,7 +21,7 @@ services:
       - TZ=Europe/Madrid
       - VPN_PORT_FORWARDING_UP_COMMAND=python3 /gluetun/forward_port_torrent.py {{PORTS}}
     volumes:
-      - /home/tofu/docker/gluetun:/gluetun
+      - ${DOCKER_DATA_DIR}/gluetun:/gluetun
     ports:
       - 7878:7878 # radarr
       - 8888:8888 # qbittorrent
@@ -44,8 +44,8 @@ services:
       - WEBUI_PORT=8888
       - QBITTORRENT_WEBUI_LISTEN_ADDRESS=0.0.0.0
     volumes:
-      - /home/tofu/docker/qbittorrent/config:/config
-      - /mnt/evo:/data
+      - ${DOCKER_DATA_DIR}/qbittorrent/config:/config
+      - ${DATA_DIR}:/data
     restart: unless-stopped
     depends_on:
       - gluetun
@@ -68,8 +68,8 @@ services:
       - PGID=1000
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/jellyfin:/config
-      - /mnt/evo:/data
+      - ${DOCKER_DATA_DIR}/jellyfin:/config
+      - ${DATA_DIR}:/data
     restart: unless-stopped
 
   sonarr:
@@ -81,8 +81,8 @@ services:
       - PGID=1000
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/sonarr:/config
-      - /mnt/evo:/data
+      - ${DOCKER_DATA_DIR}/sonarr:/config
+      - ${DATA_DIR}:/data
     network_mode: "service:gluetun"
     restart: unless-stopped
 
@@ -95,8 +95,8 @@ services:
       - PGID=1000
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/radarr:/config
-      - /mnt/evo:/data
+      - ${DOCKER_DATA_DIR}/radarr:/config
+      - ${DATA_DIR}:/data
     restart: unless-stopped
     network_mode: "service:gluetun"
 
@@ -110,7 +110,7 @@ services:
       - PGID=1000
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/prowlarr/data:/config
+      - ${DOCKER_DATA_DIR}/prowlarr/data:/config
     restart: unless-stopped
 
   jellyseerr:
@@ -122,7 +122,7 @@ services:
       - LOG_LEVEL=debug
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/jellyseerr:/app/config
+      - ${DOCKER_DATA_DIR}/jellyseerr:/app/config
     ports:
       - 5055:5055
     networks:
@@ -138,8 +138,8 @@ services:
       - PGID=1000
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/bazarr/data:/config
-      - /mnt/evo:/data
+      - ${DOCKER_DATA_DIR}/bazarr/data:/config
+      - ${DATA_DIR}:/data
     ports:
       - 6767:6767
     networks:
@@ -150,7 +150,7 @@ services:
     image: golift/unpackerr:latest
     container_name: unpackerr
     volumes:
-      - /mnt/evo:/data
+      - ${DATA_DIR}:/data
     environment:
       - PUID=1000
       - PGID=1000

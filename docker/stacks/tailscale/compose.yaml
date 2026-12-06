@@ -11,10 +11,10 @@ services:
       - TS_USERSPACE=false
       - TS_HOSTNAME=homelab
       - TS_ACCEPT_DNS=false
-      - TS_EXTRA_ARGS=--advertise-exit-node --advertise-routes=192.168.31.0/24
+      - TS_EXTRA_ARGS=--advertise-exit-node --advertise-routes=${LAN_SUBNET}
       - TS_DEBUG_FIREWALL_MODE=nftables
     volumes:
-      - /home/tofu/docker/tailscale/state:/var/lib/tailscale
+      - ${DOCKER_DATA_DIR}/tailscale/state:/var/lib/tailscale
     cap_add:
       - NET_ADMIN
       - NET_RAW

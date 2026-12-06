@@ -8,7 +8,7 @@ services:
     networks:
       - actualbudget
     volumes:
-      - /home/tofu/docker/actualbudget/actual-data:/data
+      - ${DOCKER_DATA_DIR}/actualbudget/actual-data:/data
     healthcheck:
       test: ['CMD-SHELL', 'node src/scripts/health-check.js']
       interval: 60s

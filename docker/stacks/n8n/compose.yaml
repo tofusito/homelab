@@ -21,7 +21,7 @@ services:
       - GENERIC_TIMEZONE=${GENERIC_TIMEZONE}
     volumes:
       - n8n_data:/home/node/.n8n
-      - /home/tofu/docker/n8n/local-files:/files
+      - ${DOCKER_DATA_DIR}/n8n/local-files:/files
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5678/healthz || exit 1"]
       interval: 30s
@@ -45,7 +45,7 @@ services:
       SSE_URL: ${HA_URL}
       API_ACCESS_TOKEN: ${HA_TOKEN}
     volumes:
-      - /home/tofu/docker/mcp-proxy/config.json:/config/config.json:ro
+      - ${DOCKER_DATA_DIR}/mcp-proxy/config.json:/config/config.json:ro
 
   cloudflare:
     container_name: cloudflare_n8n

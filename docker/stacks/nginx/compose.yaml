@@ -11,5 +11,5 @@ services:
       TZ: "Europe/Madrid"
       DISABLE_IPV6: 'true'
     volumes:
-      - /home/tofu/docker/nginxproxymanager/data:/data
-      - /home/tofu/docker/letsencrypt:/etc/letsencrypt
+      - ${DOCKER_DATA_DIR}/nginxproxymanager/data:/data
+      - ${DOCKER_DATA_DIR}/letsencrypt:/etc/letsencrypt

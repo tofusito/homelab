@@ -6,7 +6,7 @@
 set -e  # Exit on error
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COMPOSE_FILE="$SCRIPT_DIR/docker-dockerhand.yaml"
+COMPOSE_FILE="$SCRIPT_DIR/compose.yaml"
 
 echo "🚀 Updating Dockhand..."
 echo ""

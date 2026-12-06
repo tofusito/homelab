@@ -48,7 +48,7 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      device: /mnt/evo/git
+      device: ${DATA_DIR}/git
 
 networks:
   forgejo:

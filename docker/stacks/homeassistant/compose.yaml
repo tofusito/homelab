@@ -8,7 +8,7 @@ services:
     environment:
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/homeassistant/config:/config
+      - ${DOCKER_DATA_DIR}/homeassistant/config:/config
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro
     privileged: true
@@ -21,8 +21,8 @@ services:
     environment:
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/homeassistant/complements/speech-to-phrase/models:/models
-      - /home/tofu/docker/homeassistant/complements/speech-to-phrase/train:/train
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/speech-to-phrase/models:/models
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/speech-to-phrase/train:/train
     command: >
       --uri tcp://0.0.0.0:10300
       --models-dir /models
@@ -39,7 +39,7 @@ services:
     environment:
       - TZ=Europe/Madrid
     volumes:
-      - /home/tofu/docker/homeassistant/complements/wyoming-piper/data:/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/wyoming-piper/data:/data
     command: --voice es_ES-sharvard-medium
 
   mosquitto:
@@ -48,9 +48,9 @@ services:
     restart: unless-stopped
     network_mode: host
     volumes:
-      - /home/tofu/docker/homeassistant/complements/mosquitto/config:/mosquitto/config
-      - /home/tofu/docker/homeassistant/complements/mosquitto/data:/mosquitto/data
-      - /home/tofu/docker/homeassistant/complements/mosquitto/log:/mosquitto/log
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/mosquitto/config:/mosquitto/config
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/mosquitto/data:/mosquitto/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/mosquitto/log:/mosquitto/log
 
   zigbee2mqtt:
     container_name: zigbee2mqtt
@@ -58,12 +58,12 @@ services:
     restart: unless-stopped
     network_mode: host
     volumes:
-      - /home/tofu/docker/homeassistant/complements/zigbee2mqtt/data:/app/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/zigbee2mqtt/data:/app/data
       - /run/udev:/run/udev:ro
     environment:
       - TZ=Europe/Madrid
     devices:
-      - /dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_e46a977c6a8eed119ad68354b96ce6f8-if00-port0:/dev/ttyUSB0
+      - ${ZIGBEE_DEVICE}:/dev/ttyUSB0
     depends_on:
       - mosquitto
 
@@ -75,7 +75,7 @@ services:
     privileged: true
     command: --storage-path /data --paa-root-cert-dir /data/credentials --primary-interface wlp1s0
     volumes:
-      - /home/tofu/docker/homeassistant/complements/matter-server/data:/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/matter-server/data:/data
       - /run/dbus:/run/dbus:ro
     labels:
       - autoheal=true
@@ -96,7 +96,7 @@ services:
       - HAMH_HOME_ASSISTANT_ACCESS_TOKEN=$LLT
       - LOG_LEVEL=info
     volumes:
-      - /home/tofu/docker/homeassistant/complements/matter-bridge/data:/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/matter-bridge/data:/data
 
   ring-mqtt:
     container_name: ring-mqtt
@@ -104,7 +104,7 @@ services:
     restart: unless-stopped
     network_mode: host
     volumes:
-      - /home/tofu/docker/homeassistant/complements/ring-mqtt/data:/data
+      - ${DOCKER_DATA_DIR}/homeassistant/complements/ring-mqtt/data:/data
     environment:
       - MQTTHOST=127.0.0.1
       - MQTTPORT=1883
@@ -124,7 +124,7 @@ services:
     devices:
       - /dev/dri:/dev/dri
     volumes:
-      - /home/tofu/docker/scrypted/config:/server/volume
+      - ${DOCKER_DATA_DIR}/scrypted/config:/server/volume
 
   autoheal:
     container_name: autoheal

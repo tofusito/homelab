@@ -1,31 +1,22 @@
 # Hermes stack
 
-Hermes queda montado como asistente aislado para un vault dedicado:
+Hermes runs as an isolated assistant that works on one dedicated notes vault.
 
-- Estado del contenedor: `/home/tofu/docker/hermes/data`
-- Vault dedicado: `/mnt/evo/Obsidian/Hermes`
+| Path on the host | Path in the container | Use |
+|---|---|---|
+| `${HERMES_DATA_DIR}` | `/opt/data` | Container state and `config.yaml` |
+| `${HERMES_VAULT_DIR}` | `/workspace/vault` (read/write) | Dedicated vault; the outbox is `00_Inbox/Hermes` |
+| `${DATA_DIR}/MediaServer` | `/workspace/media/MediaServer` | Media library |
+| `${DATA_DIR}/Downloads` | `/workspace/media/Downloads` | Downloads |
 
-El vault completo se monta en lectura/escritura dentro del contenedor como `/workspace/vault`.
-La outbox vive dentro del vault como `/workspace/vault/00_Inbox/Hermes`.
-MediaServer y Downloads se montan en:
+## Isolation
 
-- `/workspace/media/MediaServer`
-- `/workspace/media/Downloads`
+- No published ports, no `network_mode: host`, and no direct Docker socket.
+- Hermes reaches Docker through `hermes-docker-proxy` ([docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy)), which mounts the socket read-only.
+- The proxy allows inspecting containers, images, networks, volumes, info and events, and starting, stopping and restarting existing containers. `POST=0` blocks everything else: no build, exec, secrets, swarm or system calls.
+- Creating containers or recreating stacks stays a manual step.
 
-No se publica ningun puerto, no se monta el socket Docker y no se usa `network_mode: host`.
-Hermes accede a Docker mediante `hermes-docker-proxy`, no con el socket directo.
-
-Permisos Docker habilitados:
-
-- inspeccionar contenedores, imagenes, redes, volumenes, info y eventos
-- arrancar, parar y reiniciar contenedores existentes
-- `POST=0`, sin build, exec, secrets, swarm ni system
-
-Crear contenedores nuevos o recrear stacks para actualizar servicios debe pedirse primero.
-
-## Vault
-
-Estructura top-level esperada:
+## Vault layout
 
 ```text
 00_Inbox/
@@ -36,19 +27,13 @@ Estructura top-level esperada:
 05_Attachments/
 ```
 
-No hay carpeta `6. SKILLS` en este vault. Los adjuntos que reciba Hermes deben ir a `05_Attachments/`.
+Attachments that Hermes receives go to `05_Attachments/`.
 
 ## LLM
 
-El stack pasa estas variables opcionales al contenedor:
+The stack passes these optional variables to the container: `KIMI_API_KEY`, `KIMI_BASE_URL`, `DEEPSEEK_API_KEY` and `DEEPSEEK_BASE_URL`.
 
-- `KIMI_API_KEY`
-- `KIMI_BASE_URL`
-- `DEEPSEEK_API_KEY`
-- `DEEPSEEK_BASE_URL`
-
-La configuracion persistente de Hermes vive en `/home/tofu/docker/hermes/data/config.yaml`.
-Por defecto se deja preparada para Kimi:
+The model is set in `config.yaml` inside the data directory. Kimi:
 
 ```yaml
 model:
@@ -57,7 +42,7 @@ model:
   base_url: "https://api.kimi.com/coding/v1"
 ```
 
-Para usar DeepSeek, rellena `DEEPSEEK_API_KEY` en `.env` y cambia esos campos a:
+DeepSeek (set `DEEPSEEK_API_KEY` in `.env` first):
 
 ```yaml
 model:
